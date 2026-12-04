@@ -1,0 +1,86 @@
+{
+  "aws": [
+    {
+      "type": "t3.medium",
+      "vcpu": 2,
+      "memory_gib": 4,
+      "hourly_usd": 0.0416
+    },
+    {
+      "type": "t3.large",
+      "vcpu": 2,
+      "memory_gib": 8,
+      "hourly_usd": 0.0832
+    },
+    {
+      "type": "m5.large",
+      "vcpu": 2,
+      "memory_gib": 8,
+      "hourly_usd": 0.096
+    },
+    {
+      "type": "m5.xlarge",
+      "vcpu": 4,
+      "memory_gib": 16,
+      "hourly_usd": 0.192
+    },
+    {
+      "type": "m5.2xlarge",
+      "vcpu": 8,
+      "memory_gib": 32,
+      "hourly_usd": 0.384
+    }
+  ],
+  "azure": [
+    {
+      "type": "B2s",
+      "vcpu": 2,
+      "memory_gib": 4,
+      "hourly_usd": 0.0416
+    },
+    {
+      "type": "D2s_v5",
+      "vcpu": 2,
+      "memory_gib": 8,
+      "hourly_usd": 0.096
+    },
+    {
+      "type": "D4s_v5",
+      "vcpu": 4,
+      "memory_gib": 16,
+      "hourly_usd": 0.192
+    },
+    {
+      "type": "D8s_v5",
+      "vcpu": 8,
+      "memory_gib": 32,
+      "hourly_usd": 0.384
+    }
+  ],
+  "gcp": [
+    {
+      "type": "e2-medium",
+      "vcpu": 2,
+      "memory_gib": 4,
+      "hourly_usd": 0.0335
+    },
+    {
+      "type": "e2-standard-2",
+      "vcpu": 2,
+      "memory_gib": 8,
+      "hourly_usd": 0.067
+    },
+    {
+      "type": "e2-standard-4",
+      "vcpu": 4,
+      "memory_gib": 16,
+      "hourly_usd": 0.134
+    },
+    {
+      "type": "e2-standard-8",
+      "vcpu": 8,
+      "memory_gib": 32,
+      "hourly_usd": 0.268
+    }
+  ]
+}
