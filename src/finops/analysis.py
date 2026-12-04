@@ -20,7 +20,25 @@ class Policy:
     idle_network_mbps: float = 0.5
     downsize_cpu_p95: float = 40.0  # below this on CPU and memory, one size down still has headroom
     downsize_mem_p95: float = 50.0
+    max_projected_cpu_p95: float = 70.0  # after the resize, the same load must still fit with headroom
+    max_projected_mem_p95: float = 80.0
     exclude_tag: str = "finops:exclude"
+
+
+def by_resource(costs: list[CostRecord]) -> list[CostRecord]:
+    """FOCUS exports have many rows per resource (per day, per charge). Sum them first,
+    otherwise one resource yields several recommendations and the savings are counted twice."""
+    merged: dict[str, CostRecord] = {}
+    for c in costs:
+        m = merged.get(c.resource_id)
+        if m is None:
+            merged[c.resource_id] = c.model_copy(update={"tags": dict(c.tags)})
+            continue
+        m.billed_cost = round(m.billed_cost + c.billed_cost, 6)
+        m.effective_cost = round(m.effective_cost + c.effective_cost, 6)
+        m.tags.update(c.tags)
+        m.billing_period_start = min(m.billing_period_start, c.billing_period_start)
+    return list(merged.values())
 
 
 def _smaller(catalog: list[dict], current: str) -> dict | None:
@@ -35,7 +53,7 @@ def recommend(costs: list[CostRecord], usage: dict[str, Utilization], catalog: d
               policy: Policy | None = None) -> list[Recommendation]:
     policy = policy or Policy()
     recs: list[Recommendation] = []
-    for c in costs:
+    for c in by_resource(costs):
         if c.tags.get(policy.exclude_tag) == "true":
             continue
         u = usage.get(c.resource_id)
@@ -64,12 +82,17 @@ def recommend(costs: list[CostRecord], usage: dict[str, Utilization], catalog: d
             if target is None:
                 continue
             current = next(x for x in catalog[c.provider] if x["type"] == c.resource_type)
+            cpu_after = u.cpu_p95 * current["vcpu"] / target["vcpu"]
+            mem_after = (u.mem_p95 or 0) * current["memory_gib"] / target["memory_gib"]
+            if cpu_after > policy.max_projected_cpu_p95 or mem_after > policy.max_projected_mem_p95:
+                continue  # one size down would run too hot; leave it for a person to review
             new_cost = round(c.effective_cost * target["hourly_usd"] / current["hourly_usd"], 2)
             recs.append(Recommendation(
                 resource_id=c.resource_id, provider=c.provider, action=Action.downsize,
                 current_type=c.resource_type, target_type=target["type"], monthly_cost=c.effective_cost,
                 monthly_savings=round(c.effective_cost - new_cost, 2), confidence=0.75,
-                evidence=f"CPU p95 {u.cpu_p95}%, memory p95 {u.mem_p95}% over {u.days_observed} days",
+                evidence=(f"CPU p95 {u.cpu_p95}%, memory p95 {u.mem_p95}% over {u.days_observed} days; "
+                          f"about {cpu_after:.0f}% CPU and {mem_after:.0f}% memory after the resize"),
                 owner_team=owner))
     return sorted(recs, key=lambda r: r.monthly_savings, reverse=True)
 

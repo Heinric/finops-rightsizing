@@ -70,3 +70,18 @@ def test_end_to_end_on_sample_data():
     assert all(r.status == "pending_owner_approval" for r in report.recommendations)
     md = to_markdown(report)
     assert "Potential savings" in md and "pending owner approval" in md
+
+
+def test_several_cost_rows_for_one_resource_give_one_recommendation():
+    daily = [cost("vm1", amount=4.608) for _ in range(30)]
+    recs = recommend(daily, {"vm1": Utilization(resource_id="vm1", cpu_p95=1.0, mem_p95=10,
+                                                network_mbps_avg=0.1, days_observed=30)}, CATALOG)
+    assert len(recs) == 1
+    assert recs[0].monthly_savings == 138.24
+
+
+def test_downsize_is_skipped_when_the_smaller_size_would_run_too_hot():
+    catalog = {"aws": [{"type": "m5.large", "vcpu": 2, "memory_gib": 8, "hourly_usd": 0.096},
+                       {"type": "m5.xlarge", "vcpu": 4, "memory_gib": 16, "hourly_usd": 0.192}]}
+    usage = {"vm3": Utilization(resource_id="vm3", cpu_p95=39, mem_p95=45, network_mbps_avg=5, days_observed=30)}
+    assert recommend([cost("vm3")], usage, catalog) == []  # 78% CPU and 90% memory after halving

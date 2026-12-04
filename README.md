@@ -1,14 +1,14 @@
 # finops-rightsizing
 
-Finds idle and oversized cloud resources across AWS, Azure and GCP from cost and usage exports, estimates the monthly and annual savings, and explains each recommendation to the team that owns the resource. Nothing is changed automatically: every recommendation waits for the owner's approval.
+A study project on FinOps with AI. It reads cost and usage exports from AWS, Azure and GCP, finds idle or oversized resources, estimates how much could be saved per month and per year and explains each recommendation to the team that owns the resource. It doesn't change anything in the cloud: every recommendation waits for the owner's approval.
 
 ## The problem
 
-Cloud bills grow quietly. Machines created for a test keep running, instances are sized for a peak that never comes, and volumes stay attached to nothing. The data to find them exists (billing exports and utilization metrics), but:
+Machines created for a test that nobody turned off, instances sized for a peak that never happens, disks attached to nothing. The data to find this already exists (billing exports and utilization metrics), but in practice:
 
-- each provider exports it in a different shape;
-- a recommendation is only useful if its numbers are reproducible and someone owns the resource;
-- an LLM is great at explaining a change to an engineer, and bad at deciding it or doing the math.
+- each provider exports it in a different format;
+- the recommendation needs reproducible numbers and a team that owns the resource, otherwise nobody acts on it;
+- the LLM helps to explain the change to the engineer, but it shouldn't decide the action or calculate the savings.
 
 ## How it works
 
@@ -19,14 +19,14 @@ instance catalog (prices) ──────┘            deterministic math   
                                  └─▶ allocation by team tag + untagged share
 ```
 
-- **One schema for three clouds** (`loader.py`): costs follow a subset of the [FOCUS](https://focus.finops.org/) specification (FinOps Open Cost and Usage Specification), so AWS, Azure and GCP land in the same records.
+- **One schema for three clouds** (`loader.py`): costs follow a subset of the [FOCUS](https://focus.finops.org/) specification (FinOps Open Cost and Usage Specification), so AWS, Azure and GCP land in the same records. Exports with many rows per resource (daily or per charge) are summed per resource before the rules run, so savings are never counted twice.
 - **Deterministic rules** (`analysis.py`), with every threshold in one `Policy`:
   - idle: CPU p95 below 5% and almost no network for at least 14 days → stop, then delete;
-  - oversized: CPU p95 below 40% and memory p95 below 50% → one size down, savings proportional to the price difference;
+  - oversized: CPU p95 below 40% and memory p95 below 50% → one size down, only if the same load would stay under 70% CPU and 80% memory on the smaller size; savings proportional to the price difference;
   - unattached volumes → snapshot, then delete;
   - resources tagged `finops:exclude=true` and resources with less than 14 days of metrics are skipped;
   - production resources get lower confidence.
-- **Allocation** (`analysis.py`): cost by `team` tag and the share of spend with no owner, a core FinOps KPI.
+- **Allocation** (`analysis.py`): cost by `team` tag and the share of the spend that has no owner.
 - **Explanations with guardrails** (`explain.py`): the LLM only writes 2 or 3 sentences for the owner, with the risk and how to verify. Any number it mentions must exist in the recommendation, or the explanation falls back to a template.
 - **Savings and TCO**: monthly savings, annual projection and savings as a share of spend.
 
@@ -48,15 +48,15 @@ To have Claude write the explanations: `pip install -e ".[anthropic]"`, then set
 The data in `data/` is synthetic: 42 virtual machines and 9 volumes across three providers for November 2026. The full report is in [`reports/sample-2026-11.md`](reports/sample-2026-11.md):
 
 - Total spend: **$6,600.15**
-- Potential savings: **$2,505.12/month** ($30,061.44/year, 38% of spend)
+- Potential savings: **$2,228.64/month** ($26,743.68/year, 34% of spend)
 - Spend without an owner tag: **29%**
 
-## Design notes
+## Decisions
 
-- **The LLM explains, it does not decide.** Actions and savings come from rules that can be audited and tested; the model adds the human context that makes owners act.
-- **p95, not averages.** Averages hide peaks; p95 over 14+ days avoids downsizing something that needs its headroom once a day.
-- **Stop before delete.** Idle machines are stopped first and deleted after a week, which makes mistakes cheap to undo.
-- **Ownership is part of the result.** Untagged spend is reported, because a saving without an owner rarely happens.
+- The LLM only writes the explanation. The action and the savings come from rules that can be audited and tested.
+- I used p95 and not the average, because the average hides peaks. With at least 14 days of data, it's less likely to downsize something that needs the capacity once a day.
+- Idle machines are stopped first and deleted after a week, so a wrong recommendation is easy to undo.
+- Spend without a `team` tag shows up in the report, because without an owner nobody applies the change.
 
 ## Roadmap
 
