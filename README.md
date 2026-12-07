@@ -1,5 +1,7 @@
 # finops-rightsizing
 
+[![ci](https://github.com/Heinric/finops-rightsizing/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Heinric/finops-rightsizing/actions/workflows/ci.yml) [![security](https://github.com/Heinric/finops-rightsizing/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Heinric/finops-rightsizing/actions/workflows/security.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Heinric/finops-rightsizing/badge)](https://scorecard.dev/viewer/?uri=github.com/Heinric/finops-rightsizing)
+
 A study project on FinOps with AI. It reads cost and usage exports from AWS, Azure and GCP, finds idle or oversized resources, estimates how much could be saved per month and per year and explains each recommendation to the team that owns the resource. It doesn't change anything in the cloud: every recommendation waits for the owner's approval.
 
 ## The problem
@@ -52,6 +54,19 @@ The data in `data/` is synthetic: 42 virtual machines and 9 volumes across three
 - Total spend: **$6,600.15**
 - Potential savings: **$2,228.64/month** ($26,743.68/year, 34% of spend)
 - Spend without an owner tag: **29%**
+
+## Quality and security pipeline
+
+Every change goes `dev` → `homolog` → `main` through pull requests, and the same checks run on each step (details in [CONTRIBUTING.md](CONTRIBUTING.md)):
+
+- **Code standards:** ruff lint and format, tests with at least 85% coverage.
+- **Secrets:** gitleaks on the whole git history, plus GitHub secret scanning with push protection.
+- **SAST:** CodeQL (`security-extended`) and Semgrep with rules pinned to a commit; high severity findings fail the build, everything else goes to the Security tab.
+- **Dependencies (SCA):** pip-audit, Dependabot alerts and updates, and dependency review on pull requests, which also blocks GPL/AGPL licenses.
+- **Supply chain:** every GitHub Action pinned to a commit SHA, read-only workflow tokens by default, OpenSSF Scorecard every week.
+- **Before the commit:** the same checks with pre-commit (`pip install pre-commit && pre-commit install`).
+
+How to report a vulnerability: [SECURITY.md](SECURITY.md).
 
 ## Decisions
 
