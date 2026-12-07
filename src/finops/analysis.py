@@ -15,8 +15,8 @@ from .models import Action, CostRecord, Recommendation, Report, Utilization
 
 @dataclass(frozen=True)
 class Policy:
-    min_days: int = 14              # need at least two weeks of metrics
-    idle_cpu_p95: float = 5.0       # % CPU p95 below this, with almost no network, is idle
+    min_days: int = 14  # need at least two weeks of metrics
+    idle_cpu_p95: float = 5.0  # % CPU p95 below this, with almost no network, is idle
     idle_network_mbps: float = 0.5
     downsize_cpu_p95: float = 40.0  # below this on CPU and memory, one size down still has headroom
     downsize_mem_p95: float = 50.0
@@ -35,8 +35,9 @@ def for_period(costs: list[CostRecord], period: str) -> tuple[list[CostRecord], 
 def without_usage(costs: list[CostRecord], usage: dict[str, Utilization]) -> list[str]:
     """Compute and storage resources that have cost but no utilization data: they cannot be
     evaluated, and a report that silently skips them looks more complete than it is."""
-    return sorted({c.resource_id for c in costs
-                   if c.service_category in ("Compute", "Storage") and c.resource_id not in usage})
+    return sorted(
+        {c.resource_id for c in costs if c.service_category in ("Compute", "Storage") and c.resource_id not in usage}
+    )
 
 
 def by_resource(costs: list[CostRecord]) -> list[CostRecord]:
@@ -63,8 +64,9 @@ def _smaller(catalog: list[dict], current: str) -> dict | None:
     return catalog[names.index(current) - 1]
 
 
-def recommend(costs: list[CostRecord], usage: dict[str, Utilization], catalog: dict[str, list[dict]],
-              policy: Policy | None = None) -> list[Recommendation]:
+def recommend(
+    costs: list[CostRecord], usage: dict[str, Utilization], catalog: dict[str, list[dict]], policy: Policy | None = None
+) -> list[Recommendation]:
     policy = policy or Policy()
     recs: list[Recommendation] = []
     for c in by_resource(costs):
@@ -76,21 +78,37 @@ def recommend(costs: list[CostRecord], usage: dict[str, Utilization], catalog: d
         owner = c.tags.get("team")
 
         if c.service_category == "Storage" and u.attached is False:
-            recs.append(Recommendation(
-                resource_id=c.resource_id, provider=c.provider, action=Action.delete_unattached_volume,
-                current_type=c.resource_type, monthly_cost=c.effective_cost, monthly_savings=c.effective_cost,
-                confidence=0.9, evidence=f"unattached for {u.days_observed} days", owner_team=owner))
+            recs.append(
+                Recommendation(
+                    resource_id=c.resource_id,
+                    provider=c.provider,
+                    action=Action.delete_unattached_volume,
+                    current_type=c.resource_type,
+                    monthly_cost=c.effective_cost,
+                    monthly_savings=c.effective_cost,
+                    confidence=0.9,
+                    evidence=f"unattached for {u.days_observed} days",
+                    owner_team=owner,
+                )
+            )
             continue
         if c.service_category != "Compute" or u.cpu_p95 is None:
             continue
 
         if u.cpu_p95 < policy.idle_cpu_p95 and (u.network_mbps_avg or 0) < policy.idle_network_mbps:
-            recs.append(Recommendation(
-                resource_id=c.resource_id, provider=c.provider, action=Action.terminate_idle,
-                current_type=c.resource_type, monthly_cost=c.effective_cost, monthly_savings=c.effective_cost,
-                confidence=0.85 if c.tags.get("env") != "prod" else 0.6,
-                evidence=f"CPU p95 {u.cpu_p95}%, network {u.network_mbps_avg} Mbps over {u.days_observed} days",
-                owner_team=owner))
+            recs.append(
+                Recommendation(
+                    resource_id=c.resource_id,
+                    provider=c.provider,
+                    action=Action.terminate_idle,
+                    current_type=c.resource_type,
+                    monthly_cost=c.effective_cost,
+                    monthly_savings=c.effective_cost,
+                    confidence=0.85 if c.tags.get("env") != "prod" else 0.6,
+                    evidence=f"CPU p95 {u.cpu_p95}%, network {u.network_mbps_avg} Mbps over {u.days_observed} days",
+                    owner_team=owner,
+                )
+            )
         elif u.cpu_p95 < policy.downsize_cpu_p95 and (u.mem_p95 or 100) < policy.downsize_mem_p95:
             target = _smaller(catalog.get(c.provider, []), c.resource_type)
             if target is None:
@@ -101,13 +119,23 @@ def recommend(costs: list[CostRecord], usage: dict[str, Utilization], catalog: d
             if cpu_after > policy.max_projected_cpu_p95 or mem_after > policy.max_projected_mem_p95:
                 continue  # one size down would run too hot; leave it for a person to review
             new_cost = round(c.effective_cost * target["hourly_usd"] / current["hourly_usd"], 2)
-            recs.append(Recommendation(
-                resource_id=c.resource_id, provider=c.provider, action=Action.downsize,
-                current_type=c.resource_type, target_type=target["type"], monthly_cost=c.effective_cost,
-                monthly_savings=round(c.effective_cost - new_cost, 2), confidence=0.75,
-                evidence=(f"CPU p95 {u.cpu_p95}%, memory p95 {u.mem_p95}% over {u.days_observed} days; "
-                          f"about {cpu_after:.0f}% CPU and {mem_after:.0f}% memory after the resize"),
-                owner_team=owner))
+            recs.append(
+                Recommendation(
+                    resource_id=c.resource_id,
+                    provider=c.provider,
+                    action=Action.downsize,
+                    current_type=c.resource_type,
+                    target_type=target["type"],
+                    monthly_cost=c.effective_cost,
+                    monthly_savings=round(c.effective_cost - new_cost, 2),
+                    confidence=0.75,
+                    evidence=(
+                        f"CPU p95 {u.cpu_p95}%, memory p95 {u.mem_p95}% over {u.days_observed} days; "
+                        f"about {cpu_after:.0f}% CPU and {mem_after:.0f}% memory after the resize"
+                    ),
+                    owner_team=owner,
+                )
+            )
     return sorted(recs, key=lambda r: r.monthly_savings, reverse=True)
 
 
@@ -124,6 +152,13 @@ def build_report(costs: list[CostRecord], recs: list[Recommendation]) -> Report:
     total = round(sum(c.effective_cost for c in costs), 2)
     by_team, untagged = allocate(costs)
     monthly = round(sum(r.monthly_savings for r in recs), 2)
-    return Report(period=costs[0].billing_period_start if costs else "", total_cost=total, cost_by_team=by_team,
-                  untagged_share=untagged, recommendations=recs, monthly_savings=monthly,
-                  annual_savings=round(monthly * 12, 2), savings_share=round(monthly / total, 3) if total else 0)
+    return Report(
+        period=costs[0].billing_period_start if costs else "",
+        total_cost=total,
+        cost_by_team=by_team,
+        untagged_share=untagged,
+        recommendations=recs,
+        monthly_savings=monthly,
+        annual_savings=round(monthly * 12, 2),
+        savings_share=round(monthly / total, 3) if total else 0,
+    )

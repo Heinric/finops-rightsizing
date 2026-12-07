@@ -49,8 +49,10 @@ def to_markdown(report: Report) -> str:
         f"# Cloud cost report, {report.period}",
         "",
         f"- Total spend: **${report.total_cost:,.2f}**",
-        (f"- Potential savings: **${report.monthly_savings:,.2f}/month** "
-         f"(${report.annual_savings:,.2f}/year, {report.savings_share:.0%} of spend)"),
+        (
+            f"- Potential savings: **${report.monthly_savings:,.2f}/month** "
+            + f"(${report.annual_savings:,.2f}/year, {report.savings_share:.0%} of spend)"
+        ),
         f"- Spend without an owner tag: **{report.untagged_share:.0%}**",
         "",
         "## Spend by team",
@@ -63,9 +65,12 @@ def to_markdown(report: Report) -> str:
         "",
         "| Resource | Action | Change | Savings/month | Confidence | Owner |",
         "|---|---|---|---:|---:|---|",
-        *[f"| {r.resource_id} | {r.action.value} | {r.current_type}"
-          f"{' → ' + r.target_type if r.target_type else ''} | ${r.monthly_savings:,.2f} | {r.confidence:.0%} "
-          f"| {r.owner_team or 'untagged'} |" for r in report.recommendations],
+        *[
+            f"| {r.resource_id} | {r.action.value} | {r.current_type}"
+            + f"{' → ' + r.target_type if r.target_type else ''} | ${r.monthly_savings:,.2f} | {r.confidence:.0%} "
+            + f"| {r.owner_team or 'untagged'} |"
+            for r in report.recommendations
+        ],
         "",
         "## Notes for owners",
         "",
@@ -74,8 +79,10 @@ def to_markdown(report: Report) -> str:
         "## Data quality",
         "",
         f"- Cost rows outside {report.period} (ignored): {report.rows_outside_period}",
-        (f"- Resources with cost but no utilization data (not evaluated): {len(report.resources_without_usage)}"
-         + (f" ({', '.join(report.resources_without_usage)})" if report.resources_without_usage else "")),
+        (
+            f"- Resources with cost but no utilization data (not evaluated): {len(report.resources_without_usage)}"
+            + (f" ({', '.join(report.resources_without_usage)})" if report.resources_without_usage else "")
+        ),
     ]
     return "\n".join(lines) + "\n"
 
@@ -92,7 +99,10 @@ def main() -> None:
         report = analyze(args.data, args.period)
     except AnalysisError as exc:
         sys.exit(f"finops: {exc}")
-    print(report.model_dump_json(indent=2) if args.json else to_markdown(report))
+    if args.json:
+        print(report.model_dump_json(indent=2))
+    else:
+        sys.stdout.write(to_markdown(report))  # the Markdown already ends with a newline
 
 
 if __name__ == "__main__":
