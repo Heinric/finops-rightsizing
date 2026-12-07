@@ -53,6 +53,8 @@ class Recommendation(BaseModel):
 
 class Report(BaseModel):
     period: str
+    rows_outside_period: int = 0
+    resources_without_usage: list[str] = Field(default_factory=list)
     total_cost: float
     cost_by_team: dict[str, float]
     untagged_share: float

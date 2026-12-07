@@ -1,7 +1,10 @@
+import shutil
 from pathlib import Path
 
-from finops.analysis import Policy, allocate, recommend
-from finops.cli import analyze, to_markdown
+import pytest
+
+from finops.analysis import Policy, allocate, for_period, recommend, without_usage
+from finops.cli import AnalysisError, analyze, to_markdown
 from finops.explain import explain, numbers_are_grounded
 from finops.models import Action, CostRecord, Utilization
 
@@ -85,3 +88,33 @@ def test_downsize_is_skipped_when_the_smaller_size_would_run_too_hot():
                        {"type": "m5.xlarge", "vcpu": 4, "memory_gib": 16, "hourly_usd": 0.192}]}
     usage = {"vm3": Utilization(resource_id="vm3", cpu_p95=39, mem_p95=45, network_mbps_avg=5, days_observed=30)}
     assert recommend([cost("vm3")], usage, catalog) == []  # 78% CPU and 90% memory after halving
+
+
+def test_rows_from_other_billing_periods_are_not_counted_as_this_month():
+    october = cost("vm1").model_copy(update={"billing_period_start": "2026-10-01"})
+    kept, ignored = for_period([cost("vm1"), october], "2026-11")
+    assert len(kept) == 1 and ignored == 1
+
+
+def test_export_with_two_months_does_not_double_the_savings(tmp_path):
+    shutil.copytree(DATA, tmp_path, dirs_exist_ok=True)
+    one_month = analyze(tmp_path, "2026-11")
+    lines = (tmp_path / "cost_2026-11.csv").read_text().splitlines()
+    late = [line.replace("2026-11-01", "2026-10-01", 1) for line in lines[1:]]  # previous month in the same file
+    (tmp_path / "cost_2026-11.csv").write_text("\n".join(lines + late) + "\n")
+    report = analyze(tmp_path, "2026-11")
+    assert report.monthly_savings == one_month.monthly_savings
+    assert report.total_cost == one_month.total_cost
+    assert report.rows_outside_period == len(late)
+
+
+def test_resources_without_usage_are_reported():
+    assert without_usage([cost("vm1"), cost("vm2"), cost("db", category="Databases")], {"vm1": None}) == ["vm2"]
+
+
+def test_latest_period_is_the_default_and_bad_input_is_a_clear_error(tmp_path):
+    assert analyze(DATA).period == "2026-11"
+    with pytest.raises(AnalysisError, match="no cost_YYYY-MM.csv"):
+        analyze(tmp_path)
+    with pytest.raises(AnalysisError, match="missing input files"):
+        analyze(DATA, "2025-01")

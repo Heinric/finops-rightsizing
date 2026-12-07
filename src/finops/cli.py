@@ -1,23 +1,47 @@
-"""Command line: `finops analyze --data data/ [--json]`."""
+"""Command line: `finops analyze --data data/ [--period YYYY-MM] [--json]`."""
 
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
-from .analysis import Policy, build_report, recommend
+from .analysis import Policy, build_report, for_period, recommend, without_usage
 from .explain import explain
 from .loader import load_catalog, load_costs, load_utilization
 from .models import Report
 
 
-def analyze(data_dir: Path, period: str = "2026-11", policy: Policy | None = None) -> Report:
-    costs = load_costs(data_dir / f"cost_{period}.csv")
-    usage = load_utilization(data_dir / f"utilization_{period}.csv")
-    recs = recommend(costs, usage, load_catalog(data_dir / "catalog.json"), policy or Policy())
+class AnalysisError(Exception):
+    """A problem with the input data, reported to the user without a stack trace."""
+
+
+def latest_period(data_dir: Path) -> str:
+    periods = sorted(p.stem.removeprefix("cost_") for p in data_dir.glob("cost_*.csv"))
+    if not periods:
+        raise AnalysisError(f"no cost_YYYY-MM.csv file in {data_dir}")
+    return periods[-1]
+
+
+def analyze(data_dir: Path, period: str | None = None, policy: Policy | None = None) -> Report:
+    period = period or latest_period(data_dir)
+    files = {name: data_dir / f"{name}_{period}.csv" for name in ("cost", "utilization")}
+    files["catalog"] = data_dir / "catalog.json"
+    missing = [str(f) for f in files.values() if not f.exists()]
+    if missing:
+        raise AnalysisError("missing input files: " + ", ".join(missing))
+    costs, outside = for_period(load_costs(files["cost"]), period)
+    if not costs:
+        raise AnalysisError(f"{files['cost']} has no rows for the billing period {period}")
+    usage = load_utilization(files["utilization"])
+    recs = recommend(costs, usage, load_catalog(files["catalog"]), policy or Policy())
     for r in recs:
         r.explanation = explain(r)
-    return build_report(costs, recs)
+    report = build_report(costs, recs)
+    report.period = period
+    report.rows_outside_period = outside
+    report.resources_without_usage = without_usage(costs, usage)
+    return report
 
 
 def to_markdown(report: Report) -> str:
@@ -46,6 +70,12 @@ def to_markdown(report: Report) -> str:
         "## Notes for owners",
         "",
         *[f"- **{r.resource_id}:** {r.explanation}" for r in report.recommendations],
+        "",
+        "## Data quality",
+        "",
+        f"- Cost rows outside {report.period} (ignored): {report.rows_outside_period}",
+        (f"- Resources with cost but no utilization data (not evaluated): {len(report.resources_without_usage)}"
+         + (f" ({', '.join(report.resources_without_usage)})" if report.resources_without_usage else "")),
     ]
     return "\n".join(lines) + "\n"
 
@@ -55,10 +85,13 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("analyze", help="analyze a month of cost and usage data")
     a.add_argument("--data", type=Path, default=Path("data"))
-    a.add_argument("--period", default="2026-11")
+    a.add_argument("--period", help="billing period YYYY-MM (default: the latest cost file in --data)")
     a.add_argument("--json", action="store_true", help="print JSON instead of Markdown")
     args = p.parse_args()
-    report = analyze(args.data, args.period)
+    try:
+        report = analyze(args.data, args.period)
+    except AnalysisError as exc:
+        sys.exit(f"finops: {exc}")
     print(report.model_dump_json(indent=2) if args.json else to_markdown(report))
 
 

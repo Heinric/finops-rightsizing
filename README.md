@@ -19,7 +19,7 @@ instance catalog (prices) ──────┘            deterministic math   
                                  └─▶ allocation by team tag + untagged share
 ```
 
-- **One schema for three clouds** (`loader.py`): costs follow a subset of the [FOCUS](https://focus.finops.org/) specification (FinOps Open Cost and Usage Specification), so AWS, Azure and GCP land in the same records. Exports with many rows per resource (daily or per charge) are summed per resource before the rules run, so savings are never counted twice.
+- **One schema for three clouds** (`loader.py`): costs follow a subset of the [FOCUS](https://focus.finops.org/) specification (FinOps Open Cost and Usage Specification), so AWS, Azure and GCP land in the same records. Exports with many rows per resource (daily or per charge) are summed per resource before the rules run, so savings are never counted twice. Only rows of the analyzed billing period are used: late charges from a previous month in the same file are ignored and counted in the report, instead of inflating the monthly numbers.
 - **Deterministic rules** (`analysis.py`), with every threshold in one `Policy`:
   - idle: CPU p95 below 5% and almost no network for at least 14 days → stop, then delete;
   - oversized: CPU p95 below 40% and memory p95 below 50% → one size down, only if the same load would stay under 70% CPU and 80% memory on the smaller size; savings proportional to the price difference;
@@ -29,6 +29,7 @@ instance catalog (prices) ──────┘            deterministic math   
 - **Allocation** (`analysis.py`): cost by `team` tag and the share of the spend that has no owner.
 - **Explanations with guardrails** (`explain.py`): the LLM only writes 2 or 3 sentences for the owner, with the risk and how to verify. Any number it mentions must exist in the recommendation, or the explanation falls back to a template.
 - **Savings and TCO**: monthly savings, annual projection and savings as a share of spend.
+- **Data quality** in every report: cost rows outside the period and compute or storage resources with cost but no utilization data. Those resources were not evaluated, and the report says so instead of looking more complete than it is.
 
 The approach follows the FinOps cycle: **inform** (allocation, untagged spend), **optimize** (rightsizing, idle cleanup) and **operate** (owner approval, exclusions, review cadence).
 
@@ -36,8 +37,9 @@ The approach follows the FinOps cycle: **inform** (allocation, untagged spend), 
 
 ```bash
 pip install -e ".[dev]"
-finops analyze --data data            # Markdown report
-finops analyze --data data --json     # JSON for dashboards or tickets
+finops analyze --data data                     # latest period in the folder, Markdown report
+finops analyze --data data --period 2026-11    # a specific billing period
+finops analyze --data data --json              # JSON for dashboards or tickets
 pytest -q
 ```
 

@@ -25,6 +25,20 @@ class Policy:
     exclude_tag: str = "finops:exclude"
 
 
+def for_period(costs: list[CostRecord], period: str) -> tuple[list[CostRecord], int]:
+    """Keep only the rows of one billing period (YYYY-MM). Real exports often carry late charges
+    or a previous month; summing them as if they were one month would inflate the monthly savings."""
+    kept = [c for c in costs if c.billing_period_start.startswith(period)]
+    return kept, len(costs) - len(kept)
+
+
+def without_usage(costs: list[CostRecord], usage: dict[str, Utilization]) -> list[str]:
+    """Compute and storage resources that have cost but no utilization data: they cannot be
+    evaluated, and a report that silently skips them looks more complete than it is."""
+    return sorted({c.resource_id for c in costs
+                   if c.service_category in ("Compute", "Storage") and c.resource_id not in usage})
+
+
 def by_resource(costs: list[CostRecord]) -> list[CostRecord]:
     """FOCUS exports have many rows per resource (per day, per charge). Sum them first,
     otherwise one resource yields several recommendations and the savings are counted twice."""
