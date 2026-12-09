@@ -4,13 +4,15 @@
       "type": "t3.medium",
       "vcpu": 2,
       "memory_gib": 4,
-      "hourly_usd": 0.0416
+      "hourly_usd": 0.0416,
+      "baseline_cpu_pct": 20
     },
     {
       "type": "t3.large",
       "vcpu": 2,
       "memory_gib": 8,
-      "hourly_usd": 0.0832
+      "hourly_usd": 0.0832,
+      "baseline_cpu_pct": 30
     },
     {
       "type": "m5.large",
@@ -36,7 +38,8 @@
       "type": "B2s",
       "vcpu": 2,
       "memory_gib": 4,
-      "hourly_usd": 0.0416
+      "hourly_usd": 0.0416,
+      "baseline_cpu_pct": 40
     },
     {
       "type": "D2s_v5",
@@ -62,7 +65,8 @@
       "type": "e2-medium",
       "vcpu": 2,
       "memory_gib": 4,
-      "hourly_usd": 0.0335
+      "hourly_usd": 0.0335,
+      "baseline_cpu_pct": 50
     },
     {
       "type": "e2-standard-2",

@@ -118,6 +118,17 @@ def recommend(
             mem_after = (u.mem_p95 or 0) * current["memory_gib"] / target["memory_gib"]
             if cpu_after > policy.max_projected_cpu_p95 or mem_after > policy.max_projected_mem_p95:
                 continue  # one size down would run too hot; leave it for a person to review
+            # Burstable sizes (AWS t3, Azure B, GCP e2-medium) only sustain a share of their CPU; above
+            # that baseline they spend credits and then throttle, so the saving would become a slow service.
+            baseline = target.get("baseline_cpu_pct")
+            if baseline is not None and cpu_after > baseline:
+                continue
+            evidence = (
+                f"CPU p95 {u.cpu_p95}%, memory p95 {u.mem_p95}% over {u.days_observed} days; "
+                f"about {cpu_after:.0f}% CPU and {mem_after:.0f}% memory after the resize"
+            )
+            if baseline is not None:
+                evidence += f"; {target['type']} is burstable with a {baseline}% CPU baseline"
             new_cost = round(c.effective_cost * target["hourly_usd"] / current["hourly_usd"], 2)
             recs.append(
                 Recommendation(
@@ -128,11 +139,8 @@ def recommend(
                     target_type=target["type"],
                     monthly_cost=c.effective_cost,
                     monthly_savings=round(c.effective_cost - new_cost, 2),
-                    confidence=0.75,
-                    evidence=(
-                        f"CPU p95 {u.cpu_p95}%, memory p95 {u.mem_p95}% over {u.days_observed} days; "
-                        f"about {cpu_after:.0f}% CPU and {mem_after:.0f}% memory after the resize"
-                    ),
+                    confidence=0.65 if baseline is not None else 0.75,
+                    evidence=evidence,
                     owner_team=owner,
                 )
             )

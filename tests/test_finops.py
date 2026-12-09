@@ -149,3 +149,38 @@ def test_latest_period_is_the_default_and_bad_input_is_a_clear_error(tmp_path):
         analyze(tmp_path)
     with pytest.raises(AnalysisError, match="missing input files"):
         analyze(DATA, "2025-01")
+
+
+BURSTABLE = {
+    "aws": [
+        {"type": "t3.large", "vcpu": 2, "memory_gib": 8, "hourly_usd": 0.0832, "baseline_cpu_pct": 30},
+        {"type": "m5.large", "vcpu": 2, "memory_gib": 8, "hourly_usd": 0.096},
+    ]
+}
+
+
+def test_downsize_to_a_burstable_size_needs_the_load_under_its_baseline():
+    quiet = {"vm": Utilization(resource_id="vm", cpu_p95=12, mem_p95=30, network_mbps_avg=5, days_observed=30)}
+    rec = recommend([cost("vm", rtype="m5.large", amount=69.12)], quiet, BURSTABLE)[0]
+    assert rec.target_type == "t3.large" and "burstable" in rec.evidence and rec.confidence == 0.65
+
+    steady = {"vm": Utilization(resource_id="vm", cpu_p95=35, mem_p95=30, network_mbps_avg=5, days_observed=30)}
+    assert recommend([cost("vm", rtype="m5.large", amount=69.12)], steady, BURSTABLE) == []  # 35% > 30% baseline
+
+
+def test_non_burstable_targets_keep_the_usual_confidence():
+    catalog = {"aws": [dict(BURSTABLE["aws"][1], type="m5.medium"), dict(BURSTABLE["aws"][1], type="m5.large")]}
+    usage = {"vm": Utilization(resource_id="vm", cpu_p95=12, mem_p95=30, network_mbps_avg=5, days_observed=30)}
+    rec = recommend([cost("vm", rtype="m5.large", amount=69.12)], usage, catalog)[0]
+    assert rec.confidence == 0.75 and "burstable" not in rec.evidence
+
+
+def test_every_burstable_size_in_the_catalog_has_a_baseline():
+    import json
+
+    catalog = json.loads((DATA / "catalog.json").read_text())
+    shared_core = ("e2-micro", "e2-small", "e2-medium")  # e2-standard-* is not burstable
+    burstable = [
+        e for sizes in catalog.values() for e in sizes if e["type"].startswith(("t3.", "B")) or e["type"] in shared_core
+    ]
+    assert burstable and all("baseline_cpu_pct" in e for e in burstable)

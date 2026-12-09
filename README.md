@@ -25,6 +25,7 @@ instance catalog (prices) ──────┘            deterministic math   
 - **Deterministic rules** (`analysis.py`), with every threshold in one `Policy`:
   - idle: CPU p95 below 5% and almost no network for at least 14 days → stop, then delete;
   - oversized: CPU p95 below 40% and memory p95 below 50% → one size down, only if the same load would stay under 70% CPU and 80% memory on the smaller size; savings proportional to the price difference;
+  - burstable targets (AWS t3, Azure B, GCP e2-medium) only when the projected CPU stays under the size's CPU baseline, because above it the machine spends credits and then throttles; these get lower confidence;
   - unattached volumes → snapshot, then delete;
   - resources tagged `finops:exclude=true` and resources with less than 14 days of metrics are skipped;
   - production resources get lower confidence.
